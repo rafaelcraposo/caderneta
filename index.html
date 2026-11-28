@@ -42,6 +42,7 @@ textarea:focus,input:focus,select:focus{outline:none;border-color:var(--pri);box
 .chip button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
 label.f{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px;font-weight:600}
+label.f:has([data-k=raw]){grid-column:1/-1}
 input,select{font:16px inherit;min-height:42px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
 .draft{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
 .draft .sel{font-weight:700;margin-bottom:10px}
@@ -196,8 +197,8 @@ const dirOf=s=>/comparativa|player duel/i.test(s)?'Comparativa':/^over/i.test(s)
 const alvoOf=b=>{if(/\btime\b/i.test(b.sub||''))return'Time/jogo';const m=CAT[b.sport]?.find(x=>x.m===b.market);return m?(m.a==='J'?'Jogador':'Time/jogo'):'—'};
 
 const DEF={unit:50,bank0:100,books:['Thunderpick','1win'],sport:'CS2',book:'1win'};
-const FIELDS=[['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['event','Partida','text','dl-event'],['player','Jogador / time','text','dl-player'],['opp','Contra','text','dl-player'],['market','Mercado','text','@dlm'],['sub','Tipo de aposta','text','@dls'],['line','Linha / handicap','num'],['maps','Mapas / período','text','@dlp'],['odds','Odd','num'],['stake','Stake (u)','num'],['result','Resultado','result'],['tags','Tags','text'],['note','Notas','text']];
-const MAINF=['date','time','sport','book','event','player','opp','market','sub','line','maps','odds','stake','result'];
+const FIELDS=[['raw','Nome da aposta (como você escreveu)','text'],['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['event','Partida','text','dl-event'],['player','Jogador / time','text','dl-player'],['opp','Contra','text','dl-player'],['market','Mercado','text','@dlm'],['sub','Tipo de aposta','text','@dls'],['line','Linha / handicap','num'],['maps','Mapas / período','text','@dlp'],['odds','Odd','num'],['stake','Stake (u)','num'],['result','Resultado','result'],['tags','Tags','text'],['note','Notas','text']];
+const MAINF=['raw','date','time','sport','book','event','player','opp','market','sub','line','maps','odds','stake','result'];
 let S={...DEF},bets=[],col=null,setRef=null,sample=null,sampleImg=false,dict=null,listening=false;
 let drafts=[],imgs=[],setImgs=[],settleRes=[],view='apostas',dim='market';
 const today=()=>new Date().toLocaleDateString('sv-SE');
@@ -294,7 +295,7 @@ const defSport=()=>SPORTS.includes(S.sport)?S.sport:'CS2';
 const blank=()=>({date:today(),time:'',sport:defSport(),book:S.book,event:'',player:'',opp:'',market:'',sub:'',line:'',maps:'',odds:'',stake:1,close:'',result:'pending',tags:'',note:''});
 function norm(r){const b={...blank(),...Object.fromEntries(Object.entries(r||{}).filter(([k,v])=>v!==null&&v!==undefined))};
   ['odds','stake','line','close'].forEach(k=>{if(b[k]!==''){const s=String(b[k]).trim();b[k]=s===''?'':num(s)}});if(!RES[b.result])b.result='pending';
-  ['event','player','opp','market','sub','maps','tags','note','sport','book','date','time'].forEach(k=>b[k]=String(b[k]??'').trim());
+  ['raw','event','player','opp','market','sub','maps','tags','note','sport','book','date','time'].forEach(k=>b[k]=String(b[k]??'').trim());
   if(!b.sport)b.sport=defSport();else if(!SPORTS.includes(b.sport)){const f=SPORTS.find(s=>s.toLowerCase()===b.sport.toLowerCase());b.sport=f||'Outros'}
   if(!b.sub&&b.side)b.sub=(b.side+' '+b.market.toLowerCase()).trim();b.sub=fixSub(b.sub);
   if(b.time&&!/^\d\d:\d\d$/.test(b.time)){const m=b.time.match(/(\d{1,2})\D?(\d{2})?/);b.time=m?String(Math.min(23,+m[1])).padStart(2,'0')+':'+(m[2]||'00'):''}
@@ -362,7 +363,7 @@ function parseBlock(text){const out=[],ctx={};
       if(m=t.match(/^(\d{1,2})\/(\d{1,2})$/)){ctx.date=`${today().slice(0,4)}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;continue}
       if(m=t.match(/^([\w .-]{2,24}):$/)){const k=S.books.find(x=>x.toLowerCase()===m[1].trim().toLowerCase());ctx.book=k||m[1].trim();continue}
       if(/\s(?:x|vs\.?|versus)\s/i.test(t)){ctx.event=t.split(/\s+(?:x|vs\.?|versus)\s+/i).map(x=>x.trim()).join(' x ');const s=sportFromHist(t.toLowerCase());if(s)ctx.sport=s;continue}}
-    out.push(parseLine(t,ctx))}
+    out.push({...parseLine(t,ctx),raw:t})}
   return out}
 
 /* ---------- Claude ---------- */
@@ -447,7 +448,7 @@ function rPend(){rDay();const P=bets.filter(b=>b.result==='pending').sort(byAsc)
   const now=new Date();let html='',last='';
   for(const b of P){if(b.date!==last){last=b.date;const same=P.filter(x=>x.date===b.date);html+=`<div class="day"><span>${esc(dayLabel(b.date))}</span><span>${same.length} · ${same.reduce((a,x)=>a+num(x.stake),0).toFixed(2).replace(/\.?0+$/,'')}u</span></div>`}
     const late=b.time&&new Date(b.date+'T'+b.time)<new Date(now-150*60000);
-    html+=`<div class="pc" data-id="${esc(b.id)}"><div class="pt">${esc(b.time||'—')}</div><div class="pm"><b>${esc(label(b))}</b><span>${b.event?esc(b.event)+' · ':''}${esc(b.book)} · @${esc(b.odds)} · ${esc(b.stake)}u${late?' · <span class="late">já deve ter acabado</span>':''}</span></div>
+    html+=`<div class="pc" data-id="${esc(b.id)}"><div class="pt">${esc(b.time||'—')}</div><div class="pm"><b>${esc(b.raw||label(b))}</b><span>${b.event?esc(b.event)+' · ':''}${esc(b.book)} · @${esc(b.odds)} · ${esc(b.stake)}u${late?' · <span class="late">já deve ter acabado</span>':''}</span></div>
     <div class="rbs"><button class="rb win" data-r="win" title="Green">G</button><button class="rb hw" data-r="hw" title="Meio green">½G</button><button class="rb" data-r="void" title="Devolvida">D</button><button class="rb hl" data-r="hl" title="Meio red">½R</button><button class="rb loss" data-r="loss" title="Red">R</button><button class="rb" data-ed="${esc(b.id)}" title="Editar" aria-label="Editar">✎</button></div></div>`}
   $('#plist').innerHTML=html}
 $('#plist').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const row=t.closest('.pc');
