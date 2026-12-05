@@ -112,6 +112,7 @@ body.locked main,body.locked nav,body.locked #offline{display:none}
     <div class="row" style="margin-top:10px;justify-content:space-between">
       <div class="row">
         <button class="btn pri" id="go">Revisar ⏎</button>
+        <button class="btn" id="sysbtn">+ Sistema</button>
         <button class="btn" id="mic" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Ditar</span></button>
         <label class="btn" for="file" hidden>Print</label><input type="file" id="file" accept="image/*" multiple hidden>
       </div>
@@ -172,7 +173,7 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,co
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const RES={pending:'Pendente',win:'Green',hw:'½ Green',void:'Devolvida',hl:'½ Red',loss:'Red'};
+const RES={pending:'Pendente',win:'Green',hw:'½ Green',void:'Devolvida',hl:'½ Red',loss:'Red',done:'Encerrado'};
 
 /* ---------- catálogo ---------- */
 const SPORTS=['Futebol','CS2','Dota 2','LoL','Valorant','Outros'];
@@ -198,6 +199,7 @@ const alvoOf=b=>{if(/\btime\b/i.test(b.sub||''))return'Time/jogo';const m=CAT[b.
 
 const DEF={unit:50,bank0:100,books:['Thunderpick','1win'],sport:'CS2',book:'1win'};
 const FIELDS=[['raw','Nome da aposta (como você escreveu)','text'],['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['event','Partida','text','dl-event'],['player','Jogador / time','text','dl-player'],['opp','Contra','text','dl-player'],['market','Mercado','text','@dlm'],['sub','Tipo de aposta','text','@dls'],['line','Linha / handicap','num'],['maps','Mapas / período','text','@dlp'],['odds','Odd','num'],['stake','Stake (u)','num'],['result','Resultado','result'],['tags','Tags','text'],['note','Notas','text']];
+const SYSF=[['raw','Nome do sistema','text'],['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['stake','Unidades apostadas','num'],['ret','Retorno em unidades (vazio = ainda aberto)','num'],['note','Notas','text']];
 const MAINF=['raw','date','time','sport','book','event','player','opp','market','sub','line','maps','odds','stake','result'];
 let S={...DEF},bets=[],col=null,setRef=null,sample=null,sampleImg=false,dict=null,listening=false;
 let drafts=[],imgs=[],setImgs=[],settleRes=[],view='apostas',dim='market';
@@ -205,7 +207,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const addDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
 const nid=()=>'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const pl=b=>{const s=num(b.stake),o=num(b.odds);return b.result==='win'?s*(o-1):b.result==='hw'?s*(o-1)/2:b.result==='loss'?-s:b.result==='hl'?-s/2:0};
+const pl=b=>{if(b.kind==='system')return b.result==='done'?num(b.ret)-num(b.stake):0;const s=num(b.stake),o=num(b.odds);return b.result==='win'?s*(o-1):b.result==='hw'?s*(o-1)/2:b.result==='loss'?-s:b.result==='hl'?-s/2:0};
 const sg=v=>v>0?'+':v<0?'−':'';
 const fu=(v,d=2)=>sg(v)+Math.abs(v).toFixed(d)+'u';
 const brl=v=>sg(v)+'R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -274,11 +276,11 @@ window.addEventListener('online',()=>{if(col)flush(bets)});
 
 /* ---------- estatística ---------- */
 function stats(L){const st=L.filter(b=>b.result&&b.result!=='pending').sort(byAsc);
-  let staked=0,profit=0,w=0,l=0,oS=0,oN=0,be=0,clv=0,cN=0,cur=0;const curve=[];
-  for(const b of st){const s=num(b.stake),o=num(b.odds),p=pl(b);profit+=p;cur+=p;curve.push(cur);if(b.result==='void')continue;
+  let staked=0,profit=0,w=0,l=0,oS=0,oN=0,be=0,clv=0,cN=0,cur=0,sn=0,sp=0,sysP=0,sysS=0,sysN=0;const curve=[];
+  for(const b of st){const s=num(b.stake),o=num(b.odds),p=pl(b);profit+=p;cur+=p;curve.push(cur);if(b.kind==='system'){sysP+=p;sysS+=s;sysN++;continue}sn++;sp+=p;if(b.result==='void')continue;
     staked+=s;oS+=o;oN++;be+=o>1?1/o:0;w+=b.result==='win'?1:b.result==='hw'?.5:0;l+=b.result==='loss'?1:b.result==='hl'?.5:0;
     const c=num(b.close);if(c>1&&o>1){clv+=o/c-1;cN++}}
-  return{n:st.length,staked,profit,roi:staked?profit/staked:NaN,wr:w+l?w/(w+l):NaN,avgOdd:oN?oS/oN:NaN,be:oN?be/oN:NaN,clv:cN?clv/cN:NaN,cN,curve}}
+  return{n:sn,sp,sysP,sysS,sysN,sysRoi:sysS?sysP/sysS:NaN,staked,profit,roi:staked?sp/staked:NaN,wr:w+l?w/(w+l):NaN,avgOdd:oN?oS/oN:NaN,be:oN?be/oN:NaN,clv:cN?clv/cN:NaN,cN,curve}}
 const PERIODS=[['all','Todo o período'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['m','Este mês'],['y','Este ano']];
 const PERIODS_D=[['m','Este mês'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['y','Este ano'],['all','Todo o período']];
 function dayStats(){const t=today(),L=bets.filter(b=>b.date===t),s=stats(L);const c=r=>L.filter(b=>b.result===r).length;return{s,g:c('win')+c('hw'),r:c('loss')+c('hl'),v:c('void'),p:c('pending')}}
@@ -287,15 +289,16 @@ function inPer(b,p){if(p==='all')return true;if(p==='d')return b.date===today();
 /* ---------- campos ---------- */
 function field([k,lab,t,dl],v,pre){const id=pre+k,a=`id="${id}" data-k="${k}"`;let inp;
   if(t==='sport'||t==='book'){const arr=t==='sport'?SPORTS:S.books;const list=[...new Set([...arr,v].filter(Boolean))];inp=`<select ${a}>${list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`}
-  else if(t==='result')inp=`<select ${a}>${Object.entries(RES).map(([x,n])=>`<option value="${x}"${x===v?' selected':''}>${n}</option>`).join('')}</select>`;
-  else inp=`<input ${a} type="${t==='date'||t==='time'?t:'text'}" ${t==='num'?'inputmode="decimal"':''} ${dl?`list="${dl[0]==='@'?pre+dl.slice(1):dl}"`:''} value="${esc(v)}">`;
+  else if(t==='result')inp=`<select ${a}>${Object.entries(RES).filter(([x])=>x!=='done').map(([x,n])=>`<option value="${x}"${x===v?' selected':''}>${n}</option>`).join('')}</select>`;
+  else inp=`<input ${a} type="${t==='date'||t==='time'?t:'text'}" ${t==='num'&&k!=='line'?'inputmode="decimal"':''} ${dl?`list="${dl[0]==='@'?pre+dl.slice(1):dl}"`:''} value="${esc(v)}">`;
   return`<label class="f" for="${id}">${lab}${inp}</label>`}
-function readFields(root,base){const b={...base};root.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=FIELDS.find(f=>f[0]===k)[2];b[k]=t==='num'?(e.value.trim()===''?'':num(e.value)):e.value.trim()});return b}
+function readFields(root,base){const b={...base};root.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=[...FIELDS,...SYSF].find(f=>f[0]===k)[2];b[k]=t==='num'?(e.value.trim()===''?'':num(e.value)):e.value.trim()});return b}
 const defSport=()=>SPORTS.includes(S.sport)?S.sport:'CS2';
-const blank=()=>({date:today(),time:'',sport:defSport(),book:S.book,event:'',player:'',opp:'',market:'',sub:'',line:'',maps:'',odds:'',stake:1,close:'',result:'pending',tags:'',note:''});
+const blank=()=>({date:today(),time:'',sport:defSport(),book:S.book,event:'',player:'',opp:'',market:'',sub:'',line:'',maps:'',odds:'',stake:1,close:'',ret:'',result:'pending',tags:'',note:''});
 function norm(r){const b={...blank(),...Object.fromEntries(Object.entries(r||{}).filter(([k,v])=>v!==null&&v!==undefined))};
-  ['odds','stake','line','close'].forEach(k=>{if(b[k]!==''){const s=String(b[k]).trim();b[k]=s===''?'':num(s)}});if(!RES[b.result])b.result='pending';
-  ['raw','event','player','opp','market','sub','maps','tags','note','sport','book','date','time'].forEach(k=>b[k]=String(b[k]??'').trim());
+  ['odds','stake','line','close','ret'].forEach(k=>{if(b[k]!==''){const s=String(b[k]).trim();b[k]=s===''?'':num(s)}});if(!RES[b.result])b.result='pending';
+  ['raw','kind','event','player','opp','market','sub','maps','tags','note','sport','book','date','time'].forEach(k=>b[k]=String(b[k]??'').trim());
+  if(b.kind==='system'){b.ret=b.ret===undefined?'':b.ret;b.result=b.ret===''?'pending':'done';b.odds=''}else if(b.result==='done')b.result='pending';
   if(!b.sport)b.sport=defSport();else if(!SPORTS.includes(b.sport)){const f=SPORTS.find(s=>s.toLowerCase()===b.sport.toLowerCase());b.sport=f||'Outros'}
   if(!b.sub&&b.side)b.sub=(b.side+' '+b.market.toLowerCase()).trim();b.sub=fixSub(b.sub);
   if(b.time&&!/^\d\d:\d\d$/.test(b.time)){const m=b.time.match(/(\d{1,2})\D?(\d{2})?/);b.time=m?String(Math.min(23,+m[1])).padStart(2,'0')+':'+(m[2]||'00'):''}
@@ -429,9 +432,17 @@ $('#entry').addEventListener('click',e=>{const t=e.target.closest('button');if(!
   else if(t.dataset.dx){drafts.splice(+t.dataset.dx,1);showDrafts()}
   else if(t.id==='saveAll')saveDrafts();
   else if(t.id==='cancel'){drafts=[];showDrafts()}
-  else if(t.id==='reAi')interpret(false,true)});
+  else if(t.id==='reAi')interpret(false,true)
+  else if(t.id==='sysbtn')showSys()
+  else if(t.id==='sysSave')saveSys()});
+function showSys(){const d={...blank(),kind:'system',raw:($('#q').value.trim().split('\n')[0]||''),stake:'',ret:''};drafts=[];
+  $('#drafts').innerHTML=`<div class="draft" id="sysform"><div class="sel">Novo sistema</div><div class="grid">${SYSF.map(f=>field(f,d[f[0]],'s-')).join('')}</div><div class="row" style="margin-top:12px"><button class="btn pri" id="sysSave">Salvar sistema</button><button class="btn ghost" id="cancel">Cancelar</button></div></div>`;
+  const f=$('#s-raw');if(f&&!f.value)f.focus();else $('#s-stake').focus()}
+async function saveSys(){const r=readFields($('#sysform'),{...blank(),kind:'system'});if(!(num(r.stake)>0)){toast('Informe as unidades apostadas');return}
+  if(!r.raw)r.raw='Sistema';const b=norm(r);b.id=nid();b.ts=Date.now();if(b.result==='done')b.settled=Date.now();await putBet(b);
+  $('#drafts').innerHTML='';$('#q').value='';toast(b.result==='done'?`Sistema salvo · ${fu(pl(b))}`:'Sistema salvo nas pendentes',()=>delBet(b.id))}
 $('#drafts').addEventListener('change',e=>{const k=e.target.dataset.k,el=e.target.closest('.draft');if(el&&(k==='sport'||k==='market'))refreshLists(el,'d'+el.dataset.i+'-')});
-$('#drafts').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select')){e.preventDefault();saveDrafts()}});
+$('#drafts').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select')){e.preventDefault();$('#sysform')?saveSys():saveDrafts()}});
 $('#mic').onclick=()=>{if(!dict)return;if(listening){dict.stop().catch(()=>{});return}
   dict.start().catch(e=>{if(e?.code==='not_granted'){$('#mic').hidden=true;toast('Microfone recusado')}})};
 
@@ -450,13 +461,22 @@ function rPend(){rDay();const P=bets.filter(b=>b.result==='pending').sort(byPend
   const now=new Date();let html='',last='';
   for(const b of P){if(b.date!==last){last=b.date;const same=P.filter(x=>x.date===b.date);html+=`<div class="day"><span>${esc(dayLabel(b.date))}</span><span>${same.length} · ${same.reduce((a,x)=>a+num(x.stake),0).toFixed(2).replace(/\.?0+$/,'')}u</span></div>`}
     const late=b.time&&new Date(b.date+'T'+b.time)<new Date(now-150*60000);
+    if(b.kind==='system'){html+=`<div class="pc" data-id="${esc(b.id)}"><div class="pt">${esc(b.time||'—')}</div><div class="pm"><b>${esc(b.raw||'Sistema')}</b><span>Sistema · ${b.book?esc(b.book)+' · ':''}${esc(b.stake)}u apostadas${late?' · <span class="late">já deve ter acabado</span>':''}</span></div>
+    <div class="rbs"><button class="btn sm pri" data-close="1">Encerrar</button><button class="rb" data-ed="${esc(b.id)}" title="Editar" aria-label="Editar">✎</button></div></div>`;continue}
     html+=`<div class="pc" data-id="${esc(b.id)}"><div class="pt">${esc(b.time||'—')}</div><div class="pm"><b>${esc(b.raw||label(b))}</b><span>${b.event?esc(b.event)+' · ':''}${esc(b.book)} · @${esc(b.odds)} · ${esc(b.stake)}u${late?' · <span class="late">já deve ter acabado</span>':''}</span></div>
     <div class="rbs"><button class="rb win" data-r="win" title="Green">G</button><button class="rb hw" data-r="hw" title="Meio green">½G</button><button class="rb" data-r="void" title="Devolvida">D</button><button class="rb hl" data-r="hl" title="Meio red">½R</button><button class="rb loss" data-r="loss" title="Red">R</button><button class="rb" data-ed="${esc(b.id)}" title="Editar" aria-label="Editar">✎</button></div></div>`}
   $('#plist').innerHTML=html}
 $('#plist').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const row=t.closest('.pc');
   if(t.dataset.r&&row){const b=bets.find(x=>x.id===row.dataset.id);if(!b)return;const nb={...b,result:t.dataset.r,settled:Date.now()};
     await putBet(nb);toast(`${RES[nb.result]} · ${fu(pl(nb))} · ${label(b)}`,()=>putBet(b))}
+  else if(t.dataset.close&&row){row.querySelector('.rbs').innerHTML='<input class="ret" inputmode="decimal" placeholder="Retornou (u)" aria-label="Quanto retornou, em unidades" style="width:130px"><button class="btn sm pri" data-conf="1">Confirmar</button><button class="btn sm ghost" data-cancel="1">Cancelar</button>';row.querySelector('.ret').focus()}
+  else if(t.dataset.conf&&row)closeSys(row)
+  else if(t.dataset.cancel)rPend()
   else if(t.dataset.ed)openEdit(t.dataset.ed)});
+$('#plist').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.ret')){e.preventDefault();closeSys(e.target.closest('.pc'))}});
+async function closeSys(row){const b=bets.find(x=>x.id===row.dataset.id);if(!b)return;const v=row.querySelector('.ret').value.trim();
+  if(v===''){toast('Digite quanto retornou, em unidades (0 se não retornou nada)');return}
+  const nb={...b,ret:num(v),result:'done',settled:Date.now()};await putBet(nb);toast(`Sistema encerrado · ${fu(pl(nb))}`,()=>putBet(b))}
 function rSettle(){$('#schips').innerHTML=imgChips(setImgs,'srm');
   $('#sres').innerHTML=settleRes.length?`<table style="margin-top:12px" class="stack"><thead><tr><th>Aposta</th><th>Resultado</th><th>Motivo</th></tr></thead><tbody>${settleRes.map(x=>{const b=bets.find(y=>y.id===x.id);return`<tr><td>${esc(b?label(b):x.id)}</td><td><span class="tag t-${x.result}">${RES[x.result]}</span></td><td class="hint">${esc(x.why)}</td></tr>`}).join('')}</tbody></table><div class="row" style="margin-top:10px"><button class="btn pri" id="sapply">Aplicar ${settleRes.length}</button><button class="btn ghost" id="sdis">Descartar</button></div>`:''}
 $('#settle').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
@@ -485,7 +505,7 @@ function rHist(){
   else $('#hprof').innerHTML='';
   const s=stats(L);$('#hsum').innerHTML=L.length?`${L.length} apostas · <b class="${cls(s.profit)}">${fu(s.profit)}</b> · ROI ${pc(s.roi)}`:'';
   const show=tag.size>0;
-  $('#hlist').innerHTML=L.length?`<div class="card" style="padding:6px 12px"><table class="stack"><thead><tr><th>Jogo</th><th>Aposta</th>${show?'<th>Lado</th>':''}<th>Casa</th><th class="n">Odd</th><th class="n">Stake</th><th>Resultado</th><th class="n">Lucro</th><th></th></tr></thead><tbody>${L.slice(0,400).map(b=>{const p=pl(b),l=tag.get(b.id);return`<tr class="click" data-id="${esc(b.id)}"><td style="white-space:nowrap">${esc(b.date.slice(8)+'/'+b.date.slice(5,7))}${b.time?' '+esc(b.time):''}</td><td>${esc(label(b))}${b.event?`<div class="hint">${esc(b.event)}</div>`:''}</td>${show?`<td>${l?`<span class="tag t-${l}">${l==='f'?'A favor':'Contra'}</span>`:''}</td>`:''}<td>${esc(b.book)}</td><td class="n">${esc(b.odds)}</td><td class="n">${esc(b.stake)}u</td><td><span class="tag t-${esc(b.result)}">${RES[b.result]||''}</span></td><td class="n ${cls(p)}">${fu(p)}</td><td><button class="btn sm ghost" data-dup="${esc(b.id)}" title="Lançar de novo como nova aposta">Repetir</button></td></tr>`}).join('')}</tbody></table></div>${L.length>400?'<p class="hint">Mostrando as 400 mais recentes; use os filtros.</p>':''}`:'<p class="empty">Nenhuma aposta finalizada por aqui.</p>'}
+  $('#hlist').innerHTML=L.length?`<div class="card" style="padding:6px 12px"><table class="stack"><thead><tr><th>Jogo</th><th>Aposta</th>${show?'<th>Lado</th>':''}<th>Casa</th><th class="n">Odd</th><th class="n">Stake</th><th>Resultado</th><th class="n">Lucro</th><th></th></tr></thead><tbody>${L.slice(0,400).map(b=>{const p=pl(b),l=tag.get(b.id);return`<tr class="click" data-id="${esc(b.id)}"><td style="white-space:nowrap">${esc(b.date.slice(8)+'/'+b.date.slice(5,7))}${b.time?' '+esc(b.time):''}</td><td>${esc(b.kind==='system'?(b.raw||'Sistema'):label(b))}${b.event?`<div class="hint">${esc(b.event)}</div>`:''}</td>${show?`<td>${l?`<span class="tag t-${l}">${l==='f'?'A favor':'Contra'}</span>`:''}</td>`:''}<td>${esc(b.book)}</td><td class="n">${b.kind==='system'?'—':esc(b.odds)}</td><td class="n">${esc(b.stake)}u</td><td>${b.kind==='system'?`<span class="tag t-${p>0?'win':p<0?'loss':'void'}">Sistema · voltou ${esc(b.ret)}u</span>`:`<span class="tag t-${esc(b.result)}">${RES[b.result]||''}</span>`}</td><td class="n ${cls(p)}">${fu(p)}</td><td>${b.kind==='system'?'':`<button class="btn sm ghost" data-dup="${esc(b.id)}" title="Lançar de novo como nova aposta">Repetir</button>`}</td></tr>`}).join('')}</tbody></table></div>${L.length>400?'<p class="hint">Mostrando as 400 mais recentes; use os filtros.</p>':''}`:'<p class="empty">Nenhuma aposta finalizada por aqui.</p>'}
 ['#hs','#hb','#hp'].forEach(id=>$(id).addEventListener('change',rHist));let hqT;$('#hq').addEventListener('input',()=>{clearTimeout(hqT);hqT=setTimeout(rHist,180)});
 $('#hlist').addEventListener('click',e=>{const d=e.target.closest('[data-dup]');if(d){e.stopPropagation();const b=bets.find(x=>x.id===d.dataset.dup);if(b){const{id,ts,settled,...r}=b;drafts=[{...r,date:today(),time:'',result:'pending',close:''}];location.hash='#apostas';showDrafts()}return}
   const tr=e.target.closest('tr[data-id]');if(tr)openEdit(tr.dataset.id)});
@@ -505,12 +525,12 @@ const DIMS={market:['mercado',(b,fs)=>spx(b,b.market,fs)],sub:['tipo de aposta',
 function rDados(){const per=$('#dp').value||'all',sp=$('#ds').value,bk=$('#db').value;
   const L=bets.filter(b=>inPer(b,per)&&(!sp||b.sport===sp)&&(!bk||b.book===bk)),s=stats(L);
   const dd=dayStats(),pn={m:'no mês',d:'hoje','7':'nos últimos 7 dias','30':'nos últimos 30 dias','90':'nos últimos 90 dias',y:'no ano',all:'no total'}[per]||'';
-  $('#dk').innerHTML=`<div class="big"><span>Lucro ${pn}</span><b class="${cls(s.profit)}">${fu(s.profit)}</b></div>
+  $('#dk').innerHTML=`<div class="big"><span>Lucro ${pn}</span><b class="${cls(s.profit)}">${fu(s.profit)}</b><span>apostas simples + sistemas</span></div>
    ${per!=='d'?`<div class="big"><span>Hoje</span><b class="${cls(dd.s.profit)}">${fu(dd.s.profit)}</b><span>${dd.g} G · ${dd.r} R${dd.p?' · '+dd.p+' pendente'+(dd.p>1?'s':''):''}</span></div>`:''}
-   <div><span>ROI</span><b>${pc(s.roi)}</b></div><div><span>Apostas finalizadas</span><b>${s.n}</b></div>
+   <div><span>Apostas simples</span><b class="${cls(s.sp)}">${fu(s.sp)}</b><span>${s.n} finalizadas · ROI ${pc(s.roi)}</span></div><div><span>Sistemas</span><b class="${cls(s.sysP)}">${fu(s.sysP)}</b><span>${s.sysN} encerrado${s.sysN===1?'':'s'} · ROI ${pc(s.sysRoi)}</span></div>
    <div><span>Acerto</span><b>${pcp(s.wr)}</b><span>precisa ${pcp(s.be)}</span></div><div><span>Odd média</span><b>${isFinite(s.avgOdd)?s.avgOdd.toFixed(2):'—'}</b></div>`;
   curveData=s.curve;drawCurve($('#curve'),curveData);
-  const m=new Map();L.forEach(b=>{if(b.result==='pending')return;const k=DIMS[dim][1](b,!!sp)||'—';if(!m.has(k))m.set(k,[]);m.get(k).push(b)});
+  const m=new Map();L.forEach(b=>{if(b.result==='pending'||b.kind==='system')return;const k=DIMS[dim][1](b,!!sp)||'—';if(!m.has(k))m.set(k,[]);m.get(k).push(b)});
   const G=[...m].map(([k,v])=>({k,s:stats(v)})).filter(g=>g.s.n);G.sort(['odds','month','stake'].includes(dim)?(a,b)=>a.k.localeCompare(b.k):(a,b)=>b.s.profit-a.s.profit);
   const mx=Math.max(.01,...G.map(g=>Math.abs(g.s.roi)||0));
   $('#dcuts').innerHTML=G.length?`<div class="scroll"><table class="stack"><thead><tr><th>${esc(DIMS[dim][0][0].toUpperCase()+DIMS[dim][0].slice(1))}</th><th class="n">Apostas</th><th class="n">Acerto</th><th class="n">Odd méd.</th><th class="n">Lucro</th><th class="n">ROI</th><th></th></tr></thead><tbody>${G.map(g=>{const r=g.s.roi||0,w=Math.min(50,Math.abs(r)/mx*50);return`<tr><td>${esc(g.k.replace(/^[a-f]\. /,''))}</td><td class="n">${g.s.n}</td><td class="n">${pcp(g.s.wr)}</td><td class="n">${isFinite(g.s.avgOdd)?g.s.avgOdd.toFixed(2):'—'}</td><td class="n ${cls(g.s.profit)}">${fu(g.s.profit)}</td><td class="n ${cls(r)}">${pc(g.s.roi)}</td><td><div class="bar"><i style="left:${r<0?50-w:50}%;width:${w}%;background:var(${r<0?'--loss':'--win'})"></i></div></td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Sem apostas finalizadas nesse filtro.</p>'}
@@ -527,18 +547,18 @@ function rCfg(){$('#v-ajustes').innerHTML=`<h1 style="margin-bottom:14px">Ajuste
   <textarea id="csv" style="min-height:120px;font:13px/1.4 ui-monospace,monospace"></textarea>
   <div class="row" style="margin-top:8px"><button class="btn" id="c-exp">Copiar CSV de tudo</button><button class="btn" id="c-imp">Importar CSV colado</button></div></div>
   <div style="height:14px"></div><button class="btn ghost" id="c-out">Sair da conta</button>`}
-const toCSV=()=>{const k=FIELDS.map(f=>f[0]);return[k.join(','),...[...bets].sort(byAsc).map(b=>k.map(x=>{const v=String(b[x]??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))].join('\n')};
+const toCSV=()=>{const k=[...FIELDS.map(f=>f[0]),'kind','ret'];return[k.join(','),...[...bets].sort(byAsc).map(b=>k.map(x=>{const v=String(b[x]??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))].join('\n')};
 function fromCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'&&t[i+1]==='"'){c+='"';i++}else if(ch==='"')q=false;else c+=ch}else if(ch==='"')q=true;else if(ch===','||ch===';'){r.push(c);c=''}else if(ch==='\n'){r.push(c);rows.push(r);r=[];c=''}else if(ch!=='\r')c+=ch}if(c||r.length){r.push(c);rows.push(r)}
   const h=rows.shift()?.map(x=>x.trim().toLowerCase())||[];return rows.filter(x=>x.some(v=>v.trim())).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]??''])))}
 $('#v-ajustes').addEventListener('click',async e=>{const id=e.target.id;
   if(id==='c-out'){window.__signOut&&window.__signOut();return}
   if(id==='c-save'){const sp=v=>v.split(',').map(x=>x.trim()).filter(Boolean);S={...S,sport:$('#c-sport').value,book:$('#c-book').value.trim()||S.book,books:sp($('#c-books').value)};await saveS();toast('Ajustes salvos')}
   else if(id==='c-exp'){try{await navigator.clipboard.writeText(toCSV());toast('CSV copiado')}catch{$('#csv').value=toCSV();toast('Copie o texto da caixa')}}
-  else if(id==='c-imp'){const rs=fromCSV($('#csv').value);let n=0;for(const r of rs){const b=norm(r);if(num(b.odds)>1){b.id=nid();b.ts=Date.now()+n;await putBet(b,true);n++}}render();toast(n+' importadas');$('#csv').value=''}});
+  else if(id==='c-imp'){const rs=fromCSV($('#csv').value);let n=0;for(const r of rs){const b=norm(r);if(num(b.odds)>1||b.kind==='system'){b.id=nid();b.ts=Date.now()+n;await putBet(b,true);n++}}render();toast(n+' importadas');$('#csv').value=''}});
 
 /* ---------- edição ---------- */
 function openEdit(id){const b=bets.find(x=>x.id===id);if(!b)return;
-  $('#mbody').innerHTML=`<h2 style="margin-bottom:12px">${esc(label(b))}</h2><div class="grid">${FIELDS.map(f=>field(f,b[f[0]],'e-')).join('')}</div>${listsHTML('e-',b)}
+  $('#mbody').innerHTML=`<h2 style="margin-bottom:12px">${esc(b.kind==='system'?(b.raw||'Sistema'):label(b))}</h2><div class="grid">${(b.kind==='system'?SYSF:FIELDS).map(f=>field(f,b[f[0]],'e-')).join('')}</div>${listsHTML('e-',b)}
    <div class="row" style="margin-top:14px;justify-content:space-between"><div class="row"><button class="btn pri" id="e-save">Salvar</button><button class="btn ghost" id="e-close">Fechar</button></div><button class="btn ghost" id="e-del" style="color:var(--loss)">Excluir</button></div>`;
   $('#modal').classList.add('open');$('#modal').dataset.id=id}
 $('#modal').addEventListener('click',async e=>{const m=$('#modal'),id=m.dataset.id,b=bets.find(x=>x.id===id);
