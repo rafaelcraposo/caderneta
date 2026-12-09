@@ -284,7 +284,10 @@ function stats(L){const st=L.filter(b=>b.result&&b.result!=='pending').sort(byAs
 const PERIODS=[['all','Todo o período'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['m','Este mês'],['y','Este ano']];
 const PERIODS_D=[['m','Este mês'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['y','Este ano'],['all','Todo o período']];
 function dayStats(){const t=today(),L=bets.filter(b=>b.date===t),s=stats(L);const c=r=>L.filter(b=>b.result===r).length;return{s,g:c('win')+c('hw'),r:c('loss')+c('hl'),v:c('void'),p:c('pending')}}
-function inPer(b,p){if(p==='all')return true;if(p==='d')return b.date===today();const t=today();const from=p==='m'?t.slice(0,8)+'01':p==='y'?t.slice(0,5)+'01-01':addDays(t,-(+p)+1);return(b.date||'')>=from}
+const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const mName=ym=>MESES[+ym.slice(5,7)-1]+' '+ym.slice(0,4);
+const monthOpts=()=>{const cur=today().slice(0,7);return[...new Set(bets.map(b=>(b.date||'').slice(0,7)).filter(x=>/^\d{4}-\d\d$/.test(x)&&x<cur))].sort().reverse().map(x=>['M:'+x,mName(x)])};
+function inPer(b,p){if(p==='all')return true;if(p==='d')return b.date===today();if(p.startsWith('M:'))return(b.date||'').slice(0,7)===p.slice(2);const t=today();const from=p==='m'?t.slice(0,8)+'01':p==='y'?t.slice(0,5)+'01-01':addDays(t,-(+p)+1);return(b.date||'')>=from}
 
 /* ---------- campos ---------- */
 function field([k,lab,t,dl],v,pre){const id=pre+k,a=`id="${id}" data-k="${k}"`;let inp;
@@ -527,7 +530,7 @@ const DIMS={market:['mercado',(b,fs)=>spx(b,b.market,fs)],sub:['tipo de aposta',
   stake:['stake',b=>{const s=num(b.stake);return s<=.5?'a. ≤ 0.5u':s<=1?'b. 0.5–1u':s<=2?'c. 1–2u':'d. > 2u'}],maps:['mapas / período',b=>b.maps],player:['jogador / time escolhido',b=>b.player],event:['partida',b=>b.event],tags:['tag',b=>(b.tags||'').split(',')[0].trim()],wd:['dia da semana',b=>WD[new Date(b.date+'T12:00').getDay()]],month:['mês',b=>(b.date||'').slice(0,7)]};
 function rDados(){const per=$('#dp').value||'all',sp=$('#ds').value,bk=$('#db').value;
   const L=bets.filter(b=>inPer(b,per)&&(!sp||b.sport===sp)&&(!bk||b.book===bk)),s=stats(L);
-  const dd=dayStats(),pn={m:'no mês',d:'hoje','7':'nos últimos 7 dias','30':'nos últimos 30 dias','90':'nos últimos 90 dias',y:'no ano',all:'no total'}[per]||'';
+  const dd=dayStats(),pn={m:'no mês',d:'hoje','7':'nos últimos 7 dias','30':'nos últimos 30 dias','90':'nos últimos 90 dias',y:'no ano',all:'no total'}[per]||(per.startsWith('M:')?'em '+mName(per.slice(2)).toLowerCase():'');
   $('#dk').innerHTML=`<div class="big"><span>Lucro ${pn}</span><b class="${cls(s.profit)}">${fu(s.profit)}</b><span>apostas simples + sistemas · ROI geral ${pc(s.roiAll)}</span></div>
    ${per!=='d'?`<div class="big"><span>Hoje</span><b class="${cls(dd.s.profit)}">${fu(dd.s.profit)}</b><span>${dd.g} G · ${dd.r} R${dd.p?' · '+dd.p+' pendente'+(dd.p>1?'s':''):''}</span></div>`:''}
    <div><span>Apostas simples</span><b class="${cls(s.sp)}">${fu(s.sp)}</b><span>${s.n} finalizadas · ROI ${pc(s.roi)}</span></div><div><span>Sistemas</span><b class="${cls(s.sysP)}">${fu(s.sysP)}</b><span>${s.sysN} encerrado${s.sysN===1?'':'s'} · ROI ${pc(s.sysRoi)}</span></div>
@@ -580,7 +583,7 @@ function render(){
   dl('dl-player','player');dl('dl-event','event');
   rPend();
   if(view==='historico'){fillSel('#hs',SPORTS,'Todos os esportes');fillSel('#hb',booksAll(),'Todas as casas');fillSel('#hp',PERIODS);rHist()}
-  else if(view==='dados'){fillSel('#dp',PERIODS_D);fillSel('#ds',SPORTS,'Todos os esportes');fillSel('#db',booksAll(),'Todas as casas');rDados()}}
+  else if(view==='dados'){fillSel('#dp',[PERIODS_D[0],...monthOpts(),...PERIODS_D.slice(1)]);fillSel('#ds',SPORTS,'Todos os esportes');fillSel('#db',booksAll(),'Todas as casas');rDados()}}
 
 /* ---------- início (Firebase) ---------- */
 {const bk=LS.get('cad_backup',null);if(bk){bets=(Array.isArray(bk.bets)?bk.bets:[]).map(x=>({...x,sub:fixSub(x.sub)}));S={...DEF,...(bk.S||{})}}
