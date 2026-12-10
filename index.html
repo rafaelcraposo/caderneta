@@ -283,11 +283,12 @@ function stats(L){const st=L.filter(b=>b.result&&b.result!=='pending').sort(byAs
   return{n:sn,sp,sysP,sysS,sysN,sysRoi:sysS?sysP/sysS:NaN,roiAll:staked+sysS?profit/(staked+sysS):NaN,staked,profit,roi:staked?sp/staked:NaN,wr:w+l?w/(w+l):NaN,avgOdd:oN?oS/oN:NaN,be:oN?be/oN:NaN,clv:cN?clv/cN:NaN,cN,curve}}
 const PERIODS=[['all','Todo o período'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['m','Este mês'],['y','Este ano']];
 const PERIODS_D=[['m','Este mês'],['d','Hoje'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['y','Este ano'],['all','Todo o período']];
-function dayStats(){const t=today(),L=bets.filter(b=>b.date===t),s=stats(L);const c=r=>L.filter(b=>b.result===r).length;return{s,g:c('win')+c('hw'),r:c('loss')+c('hl'),v:c('void'),p:c('pending')}}
+const dOf=b=>b.kind==='system'&&b.result==='done'&&b.settled?new Date(b.settled).toLocaleDateString('sv-SE'):(b.date||'');
+function dayStats(){const t=today(),L=bets.filter(b=>dOf(b)===t),s=stats(L);const c=r=>L.filter(b=>b.result===r).length;return{s,g:c('win')+c('hw'),r:c('loss')+c('hl'),v:c('void'),p:c('pending')}}
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const mName=ym=>MESES[+ym.slice(5,7)-1]+' '+ym.slice(0,4);
-const monthOpts=()=>{const cur=today().slice(0,7);return[...new Set(bets.map(b=>(b.date||'').slice(0,7)).filter(x=>/^\d{4}-\d\d$/.test(x)&&x<cur))].sort().reverse().map(x=>['M:'+x,mName(x)])};
-function inPer(b,p){if(p==='all')return true;if(p==='d')return b.date===today();if(p.startsWith('M:'))return(b.date||'').slice(0,7)===p.slice(2);const t=today();const from=p==='m'?t.slice(0,8)+'01':p==='y'?t.slice(0,5)+'01-01':addDays(t,-(+p)+1);return(b.date||'')>=from}
+const monthOpts=()=>{const cur=today().slice(0,7);return[...new Set(bets.map(b=>dOf(b).slice(0,7)).filter(x=>/^\d{4}-\d\d$/.test(x)&&x<cur))].sort().reverse().map(x=>['M:'+x,mName(x)])};
+function inPer(b,p){if(p==='all')return true;const bd=dOf(b);if(p==='d')return bd===today();if(p.startsWith('M:'))return bd.slice(0,7)===p.slice(2);const t=today();const from=p==='m'?t.slice(0,8)+'01':p==='y'?t.slice(0,5)+'01-01':addDays(t,-(+p)+1);return bd>=from}
 
 /* ---------- campos ---------- */
 function field([k,lab,t,dl],v,pre){const id=pre+k,a=`id="${id}" data-k="${k}"`;let inp;
@@ -455,8 +456,8 @@ $('#mic').onclick=()=>{if(!dict)return;if(listening){dict.stop().catch(()=>{});r
 /* ---------- pendentes ---------- */
 function dayLabel(d){const t=today();if(d===t)return'Hoje';if(d===addDays(t,1))return'Amanhã';if(d===addDays(t,-1))return'Ontem';
   const x=new Date(d+'T12:00');return isNaN(x)?d:x.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}
-function rDay(){const d=dayStats(),s=d.s,res=s.n>0;
-  $('#dstat').innerHTML=`<span class="lbl">Hoje</span>${res?`<b class="${cls(s.profit)}">${fu(s.profit)}</b><span>${d.g} G · ${d.r} R${d.v?' · '+d.v+' D':''}</span>`:'<span>nenhuma resolvida ainda</span>'}${d.p?`<span>${d.p} pendente${d.p>1?'s':''}</span>`:''}`}
+function rDay(){const d=dayStats(),s=d.s,res=s.n+s.sysN>0;
+  $('#dstat').innerHTML=`<span class="lbl">Hoje</span>${res?`<b class="${cls(s.profit)}">${fu(s.profit)}</b><span>${s.n?`${d.g} G · ${d.r} R${d.v?' · '+d.v+' D':''}`:''}${s.n&&s.sysN?' · ':''}${s.sysN?s.sysN+' sistema'+(s.sysN>1?'s':''):''}</span>`:'<span>nenhuma resolvida ainda</span>'}${d.p?`<span>${d.p} pendente${d.p>1?'s':''}</span>`:''}`}
 const mapRank=b=>{const s=String(b.maps||''),m=s.match(/\d/);return m?+m[0]:/s[ée]rie/i.test(s)?9:0};
 const byPend=(a,b)=>ascKey(a).localeCompare(ascKey(b))||mapRank(a)-mapRank(b)||(a.ts||0)-(b.ts||0);
 function rPend(){rDay();const P=bets.filter(b=>b.result==='pending').sort(byPend);
@@ -569,7 +570,7 @@ function openEdit(id){const b=bets.find(x=>x.id===id);if(!b)return;
   $('#modal').classList.add('open');$('#modal').dataset.id=id}
 $('#modal').addEventListener('click',async e=>{const m=$('#modal'),id=m.dataset.id,b=bets.find(x=>x.id===id);
   if(e.target===m||e.target.id==='e-close')m.classList.remove('open');
-  else if(e.target.id==='e-save'&&b){const nb=norm({...readFields($('#mbody'),b),id:b.id,ts:b.ts,settled:b.settled});await putBet(nb);m.classList.remove('open');toast('Atualizada',()=>putBet(b))}
+  else if(e.target.id==='e-save'&&b){const nb=norm({...readFields($('#mbody'),b),id:b.id,ts:b.ts,settled:b.settled});if(nb.kind==='system'&&nb.result==='done'&&b.result!=='done')nb.settled=Date.now();await putBet(nb);m.classList.remove('open');toast('Atualizada',()=>putBet(b))}
   else if(e.target.id==='e-del'&&b){if(e.target.dataset.sure){await delBet(id);m.classList.remove('open');toast('Excluída',()=>putBet(b))}else{e.target.dataset.sure=1;e.target.textContent='Confirmar exclusão'}}});
 $('#mbody').addEventListener('change',e=>{const k=e.target.dataset.k;if(k==='sport'||k==='market')refreshLists($('#mbody'),'e-')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open')});
