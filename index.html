@@ -298,7 +298,9 @@ function field([k,lab,t,dl],v,pre){const id=pre+k,a=`id="${id}" data-k="${k}"`;l
   return`<label class="f" for="${id}">${lab}${inp}</label>`}
 function readFields(root,base){const b={...base};root.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=[...FIELDS,...SYSF].find(f=>f[0]===k)[2];b[k]=t==='num'?(e.value.trim()===''?'':num(e.value)):e.value.trim()});return b}
 const defSport=()=>SPORTS.includes(S.sport)?S.sport:'CS2';
-const blank=()=>({date:today(),time:'',sport:defSport(),book:S.book,event:'',player:'',opp:'',market:'',sub:'',line:'',maps:'',odds:'',stake:1,close:'',ret:'',stakeR:'',retR:'',result:'pending',tags:'',note:''});
+/* a partir das 18h, apostas e sistemas novos vêm com a data de amanhã */
+const defDate=()=>new Date().getHours()>=18?addDays(today(),1):today();
+const blank=()=>({date:defDate(),time:'',sport:defSport(),book:S.book,event:'',player:'',opp:'',market:'',sub:'',line:'',maps:'',odds:'',stake:1,close:'',ret:'',stakeR:'',retR:'',result:'pending',tags:'',note:''});
 const sR=(b,k)=>{const v=b[k+'R'];return v!==''&&v!=null?num(v):(b[k]!==''&&b[k]!=null?+(num(b[k])*SYS_U).toFixed(2):'')};
 const SYS_U=750,rs=v=>'R$ '+num(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),u2=v=>num(v).toFixed(2).replace(/\.?0+$/,'');
 function norm(r){const b={...blank(),...Object.fromEntries(Object.entries(r||{}).filter(([k,v])=>v!==null&&v!==undefined))};
@@ -338,7 +340,7 @@ function parseLine(t,ctx={}){const b=blank(),lo=t.toLowerCase();let r=' '+t+' ',
   m=take(/@\s*(\d+(?:[.,]\d+)?)/)||take(/\bodds?\s*(\d+(?:[.,]\d+)?)/i);if(m)b.odds=num(m[1]);
   m=take(/(\d+(?:[.,]\d+)?)\s*u(?:nid\w*)?\b/i);if(m)b.stake=num(m[1]);
   m=take(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);if(m){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):today().slice(0,4);b.date=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;gotDate=true}
-  if(take(/(?:^|\s)amanh[ãa](?=\s|$)/i)){b.date=addDays(today(),1);gotDate=true}else if(take(/\bhoje\b/i))gotDate=true;
+  if(take(/(?:^|\s)amanh[ãa](?=\s|$)/i)){b.date=addDays(today(),1);gotDate=true}else if(take(/\bhoje\b/i)){b.date=today();gotDate=true}
   m=take(TIME_RE);if(m)b.time=m[1].padStart(2,'0')+':'+(m[2]||m[3]||'00');
   for(const bk of S.books)if(new RegExp('(^|[^\\w])'+reEsc(bk.toLowerCase())+'($|[^\\w])').test(lo)){b.book=bk;r=r.replace(new RegExp(reEsc(bk),'i'),' ');gotBook=true;break}
   if(take(/\b(?:valorant|valo|vct)\b/i))b.sport='Valorant';else if(take(/\bdota\s*2?\b/i))b.sport='Dota 2';else if(take(/\blol\b|league of legends/i))b.sport='LoL';else if(take(/\bcs\s*2?\b|\bcsgo\b/i))b.sport='CS2';
