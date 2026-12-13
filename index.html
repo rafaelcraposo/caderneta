@@ -197,7 +197,7 @@ const fixSub=s=>/^comparativa|^player duel/i.test(s||'')?'Player duels':(s||'');
 const dirOf=s=>/comparativa|player duel/i.test(s)?'Comparativa':/^over/i.test(s)?'Over':/^under/i.test(s)?'Under':/handicap/i.test(s)?'Handicap':/^ml\b/i.test(s)?'ML':/vencedor|1x2|dupla|empate anula/i.test(s)?'Vencedor':s?'Outro':'';
 const alvoOf=b=>{if(/\btime\b/i.test(b.sub||''))return'Time/jogo';const m=CAT[b.sport]?.find(x=>x.m===b.market);return m?(m.a==='J'?'Jogador':'Time/jogo'):'—'};
 
-const DEF={unit:50,bank0:100,books:['Thunderpick','1win'],sport:'CS2',book:'1win'};
+const DEF={unit:50,bank0:75,books:['Thunderpick','1win'],sport:'CS2',book:'1win'};
 const FIELDS=[['raw','Nome da aposta (como você escreveu)','text'],['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['event','Partida','text','dl-event'],['player','Jogador / time','text','dl-player'],['opp','Contra','text','dl-player'],['market','Mercado','text','@dlm'],['sub','Tipo de aposta','text','@dls'],['line','Linha / handicap','num'],['maps','Mapas / período','text','@dlp'],['odds','Odd','num'],['stake','Stake (u)','num'],['result','Resultado','result'],['tags','Tags','text'],['note','Notas','text']];
 const SYSF=[['raw','Nome do sistema','text'],['date','Data do jogo','date'],['time','Hora','time'],['sport','Esporte','sport'],['book','Casa','book'],['stakeR','Valor apostado (R$)','num'],['retR','Retorno em R$ (vazio = ainda aberto)','num'],['note','Notas','text']];
 const MAINF=['raw','date','time','sport','book','event','player','opp','market','sub','line','maps','odds','stake','result'];
@@ -537,7 +537,7 @@ function rDados(){const per=$('#dp').value||'all',sp=$('#ds').value,bk=$('#db').
   $('#dk').innerHTML=`<div class="big"><span>Lucro ${pn}</span><b class="${cls(s.profit)}">${fu(s.profit)}</b><span>apostas simples + sistemas · ROI geral ${pc(s.roiAll)}</span></div>
    ${per!=='d'?`<div class="big"><span>Hoje</span><b class="${cls(dd.s.profit)}">${fu(dd.s.profit)}</b><span>${dd.g} G · ${dd.r} R${dd.p?' · '+dd.p+' pendente'+(dd.p>1?'s':''):''}</span></div>`:''}
    <div><span>Apostas simples</span><b class="${cls(s.sp)}">${fu(s.sp)}</b><span>${s.n} finalizadas · ROI ${pc(s.roi)}</span></div><div><span>Sistemas</span><b class="${cls(s.sysP)}">${fu(s.sysP)}</b><span>${s.sysN} encerrado${s.sysN===1?'':'s'} · ROI ${pc(s.sysRoi)}</span></div>
-   <div><span>Sobre a banca</span><b class="${cls(s.profit)}">${pc(s.profit/(num(S.bank0)||100))}</b><span>banca de ${u2(num(S.bank0)||100)}u</span></div>
+   <div><span>Sobre a banca</span><b class="${cls(s.profit)}">${pc(s.profit/(num(S.bank0)||75))}</b><span>banca de ${u2(num(S.bank0)||75)}u</span></div>
    <div><span>Acerto</span><b>${pcp(s.wr)}</b><span>precisa ${pcp(s.be)}</span></div><div><span>Odd média</span><b>${isFinite(s.avgOdd)?s.avgOdd.toFixed(2):'—'}</b></div>`;
   curveData=s.curve;drawCurve($('#curve'),curveData);
   const m=new Map();L.forEach(b=>{if(b.result==='pending'||b.kind==='system')return;const k=DIMS[dim][1](b,!!sp)||'—';if(!m.has(k))m.set(k,[]);m.get(k).push(b)});
@@ -551,7 +551,7 @@ $('#dim').innerHTML=Object.entries(DIMS).map(([k,[n]])=>`<option value="${k}">Po
 function rCfg(){$('#v-ajustes').innerHTML=`<h1 style="margin-bottom:14px">Ajustes</h1><div class="card"><h2 style="margin-bottom:12px">Padrões</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">
   <label class="f">Esporte padrão<select id="c-sport">${SPORTS.map(s=>`<option${s===defSport()?' selected':''}>${s}</option>`).join('')}</select></label>
   <label class="f">Casa padrão<input id="c-book" value="${esc(S.book)}"></label>
-  <label class="f">Banca (unidades)<input id="c-bank" inputmode="decimal" value="${esc(String(S.bank0??100))}"></label></div>
+  <label class="f">Banca (unidades)<input id="c-bank" inputmode="decimal" value="${esc(String(S.bank0??75))}"></label></div>
   <label class="f" style="margin-top:8px">Casas (separadas por vírgula)<input id="c-books" value="${esc(S.books.join(', '))}"></label>
   <div class="row" style="margin-top:12px"><button class="btn pri" id="c-save">Salvar ajustes</button></div></div>
   <div style="height:14px"></div><div class="card"><h2 style="margin-bottom:6px">Exportar / importar</h2><p class="hint">CSV com cabeçalho: ${FIELDS.map(f=>f[0]).join(', ')}. Cole abaixo para importar.</p>
@@ -563,7 +563,7 @@ function fromCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i
   const h=rows.shift()?.map(x=>x.trim().toLowerCase())||[];return rows.filter(x=>x.some(v=>v.trim())).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]??''])))}
 $('#v-ajustes').addEventListener('click',async e=>{const id=e.target.id;
   if(id==='c-out'){window.__signOut&&window.__signOut();return}
-  if(id==='c-save'){const sp=v=>v.split(',').map(x=>x.trim()).filter(Boolean);S={...S,sport:$('#c-sport').value,book:$('#c-book').value.trim()||S.book,books:sp($('#c-books').value),bank0:num($('#c-bank').value)>0?num($('#c-bank').value):(S.bank0||100)};await saveS();toast('Ajustes salvos')}
+  if(id==='c-save'){const sp=v=>v.split(',').map(x=>x.trim()).filter(Boolean);S={...S,sport:$('#c-sport').value,book:$('#c-book').value.trim()||S.book,books:sp($('#c-books').value),bank0:num($('#c-bank').value)>0?num($('#c-bank').value):(S.bank0||75)};await saveS();toast('Ajustes salvos')}
   else if(id==='c-exp'){try{await navigator.clipboard.writeText(toCSV());toast('CSV copiado')}catch{$('#csv').value=toCSV();toast('Copie o texto da caixa')}}
   else if(id==='c-imp'){const rs=fromCSV($('#csv').value);let n=0;for(const r of rs){const b=norm(r);if(num(b.odds)>1||b.kind==='system'){b.id=nid();b.ts=Date.now()+n;await putBet(b,true);n++}}render();toast(n+' importadas');$('#csv').value=''}});
 
